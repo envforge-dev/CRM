@@ -67,7 +67,12 @@ describe("perfilDaEmpresaNova — a regra", () => {
   it("⭐ pt-BR nasce como sempre nasceu: só o idioma, os defaults da coluna para o resto", () => {
     // Mesmo com o navegador fora do Brasil: o cadastro em português não muda.
     expect(perfilDaEmpresaNova({ idioma: "pt-BR", fuso: "Europe/Madrid" })).toEqual({ locale: "pt-BR" });
-    expect(perfilDaEmpresaNova({})).toEqual({ locale: "pt-BR" });
+  });
+
+  it("usa Índia e INR no cadastro sem preferência e reconhece o alias do navegador", () => {
+    const india = { locale: "en", country: "IN", currency: "INR", timezone: "Asia/Kolkata" };
+    expect(perfilDaEmpresaNova({})).toEqual(india);
+    expect(perfilDaEmpresaNova({ fuso: "Asia/Calcutta", acceptLanguage: "en-US,en;q=0.9" })).toEqual(india);
   });
 
   it("idioma da tela vence o cabeçalho; idioma desconhecido cai no cabeçalho", () => {

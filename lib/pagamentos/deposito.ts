@@ -45,17 +45,19 @@ export async function criarDeposito(
 
   const link = await criarOuRecuperarLinkRazorpay(config, receipt.id, paise);
   if (!link) return fail("unavailable", "Could not get a payment link. Retry this deposit.", 503, { requestId });
+  let linked = false;
   if (receipt.status === "pendente" && !receipt.external_id) {
-    const { error } = await admin.from("pagamento_recebimentos").update({ external_id: link.id })
+    const { data, error } = await admin.from("pagamento_recebimentos").update({ external_id: link.id })
       .eq("id", receipt.id).eq("organization_id", orgId).eq("provedor", "razorpay")
-      .eq("status", "pendente").is("external_id", null);
+      .eq("status", "pendente").is("external_id", null).select("id");
     if (error) return fail("internal_error", "Could not attach the payment link. Retry this deposit.", 500, { requestId });
+    linked = Boolean(data?.length);
   }
   if (receipt.status === "pendente" && receipt.external_id && receipt.external_id !== link.id) {
     return fail("internal_error", "The payment link does not match the deposit.", 500, { requestId });
   }
 
-  if (created) await audit({
+  if (linked) await audit({
     action: "pagamento.link_registrado", actorUserId: userId, organizationId: orgId,
     resourceType: "pagamento_recebimento", resourceId: id, requestId,
     metadata: { provedor: "razorpay", valor_cents: paise, moeda: "INR" },

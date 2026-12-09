@@ -52,6 +52,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/hooks/auth/AuthProvider", () => ({
   useActiveOrg: () => ({ currency: "BRL", country: null }),
   useAuth: () => ({ user: { id: "usuario-eu" } }),
+  usePaisDaOrgAtiva: () => null,
   usePermission: () => true,
 }));
 vi.mock("sonner", () => ({ toast: toastMock }));

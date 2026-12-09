@@ -107,7 +107,7 @@ export function CamposDeEndereco({
     <div className="space-y-2">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor={`${idPrefix}-zip`}>{india ? "PIN code" : consultarCep ? t("CEP") : "Postal code"}</Label>
+          <Label htmlFor={`${idPrefix}-zip`}>{india ? "PIN code" : t("CEP")}</Label>
           <Input
             id={`${idPrefix}-zip`}
             inputMode="numeric"

@@ -148,7 +148,7 @@ describe("o título da aba das telas de acesso segue o idioma do corpo", () => {
     ["navegador em espanhol, sem sessão", "es-ES,es;q=0.9", null, "Crear cuenta"],
     ["navegador em português, perfil em espanhol", "pt-BR,pt;q=0.9", "es", "Crear cuenta"],
     ["navegador em português, sem sessão", "pt-BR,pt;q=0.9", null, "Criar conta"],
-    ["nada", null, null, "Criar conta"],
+    ["padrão da edição Índia", null, null, "Create account"],
   ])("%s: « %s »", async (_rotulo, aceita, locale, esperado) => {
     m.aceita = aceita;
     m.locale = locale;

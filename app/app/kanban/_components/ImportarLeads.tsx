@@ -337,7 +337,7 @@ export function ImportarLeads({
               <fieldset disabled={enviando || previewing} className="space-y-3 rounded-lg border p-3">
                 <label className="grid gap-1 text-sm">
                   Source CRM
-                  <input className="rounded border bg-background p-2" maxLength={80} value={source}
+                  <input className="rounded-md border bg-background p-2" maxLength={80} value={source}
                     onChange={(event) => { setSource(event.target.value); setPreview(null); }}
                     placeholder="Zoho CRM" />
                 </label>
@@ -345,7 +345,7 @@ export function ImportarLeads({
                   {FIELDS.map(([key, label]) => (
                     <label key={key} className="grid min-w-0 gap-1 text-sm">
                       {label}
-                      <select className="w-full rounded border bg-background p-2"
+                      <select aria-label={label} className="w-full rounded-md border bg-background p-2"
                         value={fields[key] ?? ""}
                         onChange={(event) => {
                           const value = event.target.value;
@@ -364,12 +364,12 @@ export function ImportarLeads({
                 </div>
                 <label className="grid gap-1 text-sm">
                   Stage mappings (source stage = destination stage, one per line)
-                  <textarea className="rounded border bg-background p-2" value={stageMap}
+                  <textarea className="rounded-md border bg-background p-2" value={stageMap}
                     onChange={(event) => { setStageMap(event.target.value); setPreview(null); }} />
                 </label>
                 <label className="grid gap-1 text-sm">
                   Owner mappings (source owner = workspace user ID, one per line)
-                  <textarea className="rounded border bg-background p-2" value={ownerMap}
+                  <textarea className="rounded-md border bg-background p-2" value={ownerMap}
                     onChange={(event) => { setOwnerMap(event.target.value); setPreview(null); }} />
                 </label>
                 <Button type="button" variant="outline" disabled={!source.trim() || previewing}
