@@ -1,3 +1,4 @@
+import { INDIA } from "@/lib/localizacao/india";
 import { headers } from "next/headers";
 
 import { normalizarIdioma, parseAcceptLanguage, type Idioma } from "@/lib/i18n/idiomas";
@@ -22,5 +23,5 @@ export async function idiomaDoVisitante(
 ): Promise<Idioma> {
   if (localeBruto) return normalizarIdioma(localeBruto);
   const hdrs = await headers();
-  return normalizarIdioma(parseAcceptLanguage(hdrs.get("accept-language")));
+  return normalizarIdioma(parseAcceptLanguage(hdrs.get("accept-language")) ?? INDIA.locale);
 }

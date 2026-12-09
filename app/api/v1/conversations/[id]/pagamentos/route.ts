@@ -1,3 +1,5 @@
+import { criarDeposito } from "@/lib/pagamentos/deposito";
+import { perfilDaOrganizacao } from "@/lib/legal/perfil-do-pais";
 /**
  * POST /api/v1/conversations/[id]/pagamentos — REGISTRAR um recebimento na
  * conversa e entregar o ENDEREÇO DE AVISO dele (issue #3509, degrau 1).
@@ -50,7 +52,7 @@ const corpoSchema = z.strictObject({
   /** Valor em CENTAVOS (o repo inteiro fala centavos). É o que o aviso tem de trazer. */
   valor_cents: z.number().int().positive().max(VALOR_MAXIMO_CENTS),
   /** O único provedor (InfinitePay) só cobra em real; outra moeda é 400, não um link que nunca bate. */
-  moeda: z.enum(["BRL"]).optional(),
+  moeda: z.enum(["BRL", "INR"]).optional(),
 });
 
 interface Contexto {
@@ -90,6 +92,9 @@ export async function POST(req: NextRequest, ctx: Contexto) {
     });
   }
   const d = corpo.data;
+  if (d.moeda && d.moeda !== (d.provedor === "razorpay" ? "INR" : "BRL")) {
+    return fail("validation_failed", "This payment provider does not support the supplied currency.", 422, { requestId });
+  }
 
   // Antes de gravar: sem endereço público, o aviso nunca chegaria e o
   // recebimento ficaria pendente para sempre com cara de que vai confirmar.
@@ -120,6 +125,17 @@ export async function POST(req: NextRequest, ctx: Contexto) {
     return fail("internal_error", t("Não foi possível ler a conversa."), 500, { requestId });
   }
   if (!visivel) return fail("not_found", t("Conversa não encontrada."), 404, { requestId });
+
+  if (d.provedor === "razorpay") {
+    const perfil = await perfilDaOrganizacao(supabase, authz.org.orgId);
+    if (perfil.codigo !== "IN") return fail("not_found", "Not found", 404, { requestId });
+    const key = z.uuid().safeParse(req.headers.get("Idempotency-Key"));
+    if (!key.success) return fail("validation_failed", "A UUID Idempotency-Key is required.", 422, { requestId });
+    return criarDeposito(admin, {
+      orgId: authz.org.orgId, conversationId, id: key.data,
+      paise: d.valor_cents, userId: authz.user.id, requestId,
+    });
+  }
 
   const r = await registrarRecebimento(admin, {
     organizationId: authz.org.orgId,

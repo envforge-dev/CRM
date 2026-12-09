@@ -174,7 +174,12 @@ export function TenantForm({ initial, onSave, onSaved }: Props) {
                 // GMT-3. A sugestão entra no campo logo acima — e quem quiser
                 // outro fuso ainda pode recusá-la, que é só trocar ali.
                 const sugerido = perfilDoPais(v).fusoDoSugerido;
-                setForm((f) => ({ ...f, country: v, timezone: sugerido }));
+                setForm((f) => ({
+                  ...f,
+                  country: v,
+                  timezone: sugerido,
+                  ...(v === "IN" && f.country !== "IN" ? { currency: "INR", locale: "en" } : {}),
+                }));
               }}
             >
               <SelectTrigger id="country">

@@ -758,6 +758,7 @@ export async function createLeadHandler(
     manterForaDaLista?: boolean;
     /** O clone usa a mesma linha preparada aqui, na transação da transferência. */
     persistir?: PersistirCriacaoDeLead;
+    idDaImportacao?: string;
   } = {},
 ): Promise<Record<string, unknown>> {
   // Validate stage belongs to pipeline within active org.
@@ -978,6 +979,7 @@ export async function createLeadHandler(
     ));
   await guardServiceEffect();
   const linha = {
+    ...(opcoes.idDaImportacao ? { id: opcoes.idDaImportacao } : {}),
     organization_id: ctx.organization_id,
     pipeline_id: input.pipeline_id,
     stage_id: input.stage_id,

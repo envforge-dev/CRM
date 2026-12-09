@@ -1,5 +1,6 @@
 "use client";
 
+import { DepositoRazorpay } from "./DepositoRazorpay";
 import { BotaoMarcarSemInteresse } from "@/components/contacts/BotaoMarcarSemInteresse";
 import { CartaoDaCarteira } from "@/components/contacts/CartaoDaCarteira";
 import { RoteirosDoContato } from "@/components/contacts/RoteirosDoContato";
@@ -2062,6 +2063,10 @@ export function CRMSidePanel({
             data-testid="inbox-cabecalho-do-painel"
           >
             <DialogoDosModulos modulos={modulos} onSalvos={setModulos} />
+            {conversation && !readonly && podeCriarTarefa && activeOrg?.country === "IN" &&
+              (activeOrg.modulos_ligados ?? []).includes("link_de_pagamento") && (
+                <DepositoRazorpay key={conversation.id} id={conversation.id} />
+              )}
             {onAlternarRecolhido ? (
               <BotaoDeRecolherDoPainel recolhido={false} onAlternar={onAlternarRecolhido} />
             ) : (

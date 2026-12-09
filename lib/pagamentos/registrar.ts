@@ -64,6 +64,7 @@ export interface EntradaDoRegistro {
   provedor: ProvedorDeRecebimento;
   valorCents: number;
   moeda?: string;
+  id?: string;
 }
 
 export type ResultadoDoRegistro =
@@ -114,6 +115,7 @@ export async function registrarRecebimento(
   const { data: inserido, error: erroDoInsert } = await admin
     .from("pagamento_recebimentos")
     .insert({
+      ...(entrada.id ? { id: entrada.id } : {}),
       organization_id: entrada.organizationId,
       conversation_id: conversa.id,
       lead_id: leadId,

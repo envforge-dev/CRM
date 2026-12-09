@@ -42,7 +42,7 @@ import { applyMapping, type MappingField, type SheetMatrix } from "@/lib/crm-b2b
 import { contatosDonosDosExtras } from "@/lib/channels/contato-por-telefone";
 import { BYTES_DE_VALORES_POR_LOTE, buscaEmLotes } from "@/lib/supabase/em-lotes";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
-import { normalizePhoneBR } from "@/lib/webhooks/inbound";
+import { normalizaTelefone } from "@/lib/contacts/csv";
 import { canonicalPhoneBR, phoneLookupVariants } from "@/lib/channels/phone-variants";
 
 type SB = SupabaseClient;
@@ -129,6 +129,7 @@ function assinaturaDaLinha(m: Record<MappingField, string>, celular: string | nu
 export function classificarLinhas(
   linhas: readonly LinhaParaClassificar[],
   existentes: ExistentesNaBase,
+  pais?: string,
 ): LinhaClassificada[] {
   const donaDoCelular = new Map<string, number>(); // chave → índice da 1ª linha
   const donaDoEmail = new Map<string, number>();
@@ -138,7 +139,7 @@ export function classificarLinhas(
 
   linhas.forEach((linha, idx) => {
     const { rowNumber, mapped } = linha;
-    const celular = mapped.phone ? normalizePhoneBR(mapped.phone) : null;
+    const celular = mapped.phone ? normalizaTelefone(mapped.phone, pais) : null;
     const cnpj = mapped.cnpj ? normalizeCnpj(mapped.cnpj) : null;
     const descartar = (status: StatusDaLinha, motivo: string, existente?: ExistenteNaBase) => {
       assinaturas[idx] = "";
@@ -309,6 +310,7 @@ export async function carregarExistentes(
   supabase: SB,
   organizationId: string,
   linhas: readonly LinhaParaClassificar[],
+  pais?: string,
 ): Promise<ExistentesNaBase> {
   const existentes: ExistentesNaBase = {
     contatosPorCelular: new Map(),
@@ -320,7 +322,7 @@ export async function carregarExistentes(
   const emails = new Set<string>();
   const cnpjs = new Set<string>();
   for (const { mapped } of linhas) {
-    const cel = mapped.phone ? normalizePhoneBR(mapped.phone) : null;
+    const cel = mapped.phone ? normalizaTelefone(mapped.phone, pais) : null;
     if (cel) celulares.add(cel);
     const email = emailQueIdentifica(mapped.email);
     if (email) {
@@ -449,10 +451,11 @@ export async function previaDaImportacao(
   opts: {
     organizationId: string;
     sheet: SheetMatrix;
+    pais?: string;
     mapping: Partial<Record<MappingField, string>>;
   },
 ): Promise<LinhaClassificada[]> {
   const linhas = linhasDaPlanilha(opts.sheet, opts.mapping);
-  const existentes = await carregarExistentes(supabase, opts.organizationId, linhas);
-  return classificarLinhas(linhas, existentes);
+  const existentes = await carregarExistentes(supabase, opts.organizationId, linhas, opts.pais);
+  return classificarLinhas(linhas, existentes, opts.pais);
 }

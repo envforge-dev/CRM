@@ -11,7 +11,7 @@ import {
   normalizePersonName,
 } from "@/lib/crm-b2b/normalize";
 import { applyMapping, type MappingField, type SheetMatrix } from "@/lib/crm-b2b/spreadsheet";
-import { normalizePhoneBR } from "@/lib/webhooks/inbound";
+import { normalizaTelefone } from "@/lib/contacts/csv";
 import { contatosDonosDosExtras } from "@/lib/channels/contato-por-telefone";
 import { canonicalPhoneBR, phoneLookupVariants } from "@/lib/channels/phone-variants";
 import { logger } from "@/lib/logger";
@@ -30,6 +30,7 @@ export interface ProcessImportOpts {
    */
   userId: string | null;
   sheet: SheetMatrix;
+  pais?: string;
   mapping: Partial<Record<MappingField, string>>;
   enrichCompanies?: boolean;
   /**
@@ -142,6 +143,7 @@ export async function processCompaniesPeopleImport(
         personByKey,
         companiesToEnrich,
         tagDeContatoNovo,
+        pais: opts.pais,
       });
 
       await supabase
@@ -222,6 +224,7 @@ async function processOneRow(
     companiesToEnrich: Set<string>;
     /** A31: a etiqueta que o contato CRIADO recebe no INSERT (`null` = opção desligada). */
     tagDeContatoNovo: string | null;
+    pais?: string;
   },
 ): Promise<{
   status: "success" | "conflict" | "failed";
@@ -233,7 +236,7 @@ async function processOneRow(
   normalizedCnpj?: string | null;
 }> {
   const { organizationId, userId, mapped } = ctx;
-  const phoneE164 = mapped.phone ? normalizePhoneBR(mapped.phone) : null;
+  const phoneE164 = mapped.phone ? normalizaTelefone(mapped.phone, ctx.pais) : null;
   const normalizedCnpj = mapped.cnpj ? normalizeCnpj(mapped.cnpj) : null;
   // Documento informado e inválido não é ausência: cair no cache por nome
   // juntaria empresas distintas e seus contatos sem avisar (#3497).

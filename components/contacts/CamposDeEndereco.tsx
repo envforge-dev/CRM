@@ -11,6 +11,8 @@ import {
   type EnderecoDoContato,
 } from "@/lib/contacts/endereco-por-cep";
 
+import { pinIndianoValido } from "@/lib/localizacao/india";
+
 interface Props {
   /**
    * Prefixo dos `id`/`htmlFor` — a ficha usa `ec` e o cadastro `nc`. Sem ele os
@@ -28,6 +30,7 @@ interface Props {
    * texto livre.
    */
   consultarCep: boolean;
+  india?: boolean;
   disabled?: boolean;
 }
 
@@ -67,6 +70,7 @@ export function CamposDeEndereco({
   valores,
   onCampo,
   consultarCep,
+  india = false,
   disabled = false,
 }: Props) {
   const t = useT();
@@ -103,11 +107,13 @@ export function CamposDeEndereco({
     <div className="space-y-2">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor={`${idPrefix}-zip`}>{t("CEP")}</Label>
+          <Label htmlFor={`${idPrefix}-zip`}>{india ? "PIN code" : consultarCep ? t("CEP") : "Postal code"}</Label>
           <Input
             id={`${idPrefix}-zip`}
             inputMode="numeric"
             autoComplete="postal-code"
+            placeholder={india ? "560001" : undefined}
+            aria-invalid={india && valores.zip_code !== "" && !pinIndianoValido(valores.zip_code)}
             disabled={disabled}
             value={valores.zip_code}
             onChange={(e) => {
@@ -121,7 +127,7 @@ export function CamposDeEndereco({
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor={`${idPrefix}-state`}>{t("UF")}</Label>
+          <Label htmlFor={`${idPrefix}-state`}>{india ? "State or union territory" : t("UF")}</Label>
           <Input
             id={`${idPrefix}-state`}
             disabled={disabled}

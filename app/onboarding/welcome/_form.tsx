@@ -18,11 +18,19 @@ import {
 import { FUSO_PADRAO, FUSOS_DO_ONBOARDING } from "@/lib/tempo/fusos";
 import { fusoDoNavegador } from "@/lib/tempo/fuso-do-navegador";
 
-export function WelcomeForm({ defaultOrgName, orgId }: { defaultOrgName: string; orgId: string }) {
+export function WelcomeForm({
+  defaultOrgName,
+  orgId,
+  defaultTimezone,
+}: {
+  defaultOrgName: string;
+  orgId: string;
+  defaultTimezone?: string;
+}) {
   const t = useT();
   const [displayName, setDisplayName] = useState(defaultOrgName);
   const [oQueFaz, setOQueFaz] = useState("");
-  const [timezone, setTimezone] = useState(FUSO_PADRAO);
+  const [timezone, setTimezone] = useState(defaultTimezone ?? FUSO_PADRAO);
 
   // O fuso do NAVEGADOR (se for um oferecido) vem marcado no lugar de São
   // Paulo: é o mesmo com que a empresa nasceu (`lib/auth/perfil-da-empresa-nova.ts`),
@@ -30,13 +38,14 @@ export function WelcomeForm({ defaultOrgName, orgId }: { defaultOrgName: string;
   // efeito, e não no estado inicial, porque o servidor não sabe o fuso do
   // navegador — e a hidratação divergiria.
   useEffect(() => {
+    if (defaultTimezone) return;
     const doNavegador = fusoDoNavegador();
     // Uma leitura só, depois da hidratação, de um valor que só o navegador
     // tem: não há prop nem estado anterior de onde derivar no render.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (doNavegador && FUSOS_DO_ONBOARDING.some((f) => f.id === doNavegador))
       setTimezone(doNavegador);
-  }, []);
+  }, [defaultTimezone]);
   const [accepted, setAccepted] = useState(false);
   const [pending, startTransition] = useTransition();
 

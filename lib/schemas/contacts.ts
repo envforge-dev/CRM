@@ -8,6 +8,7 @@
  *  - lgpdAnonymizeSchema    → POST /api/v1/lgpd/anonymize (irreversible)
  */
 import { z } from "zod";
+import { INDIA, normalizarTelefoneIndiano } from "@/lib/localizacao/india";
 
 import { normalizarTag, normalizarTags } from "@/lib/contacts/tag-normalizada";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -234,7 +235,10 @@ function telefoneDoPais(perfil: PerfilDoPais) {
   const brasileiro = perfil.codigo === PAIS_PADRAO;
   return z
     .string()
-    .transform((valor) => (brasileiro ? normalizarTelefoneBR(valor) : valor))
+    .transform((valor) => {
+      if (perfil.codigo === INDIA.country) return normalizarTelefoneIndiano(valor) ?? "";
+      return brasileiro ? normalizarTelefoneBR(valor) : valor;
+    })
     .refine((valor) => PHONE_REGEX.test(valor), { message: mensagemDoTelefone(perfil) })
     .optional();
 }
@@ -263,6 +267,7 @@ function normalizarTelefoneBR(valor: string): string {
 export function mensagemDoTelefone(perfil: PerfilDoPais, idioma: Idioma = "pt-BR"): string {
   // #4242, item 1: a frase é a MESMA nos dois lados (schema e API), e passa pelo
   // dicionário para a interface de quem opera em espanhol não receber português.
+  if (perfil.codigo === INDIA.country) return "Enter a 10-digit Indian number or an international number with its country code.";
   if (perfil.codigo !== PAIS_PADRAO) {
     return traduzir("Telefone deve estar em formato E.164 ({exemplo})", idioma).replace(
       "{exemplo}",

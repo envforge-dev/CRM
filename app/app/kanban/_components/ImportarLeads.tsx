@@ -1,5 +1,7 @@
 "use client";
 
+import { neutralizarFormula } from "@/lib/csv/neutralizar-formula";
+import { parseCsvComLinhas } from "@/lib/csv/texto";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -33,34 +35,43 @@ export interface ResumoDaImportacao {
   contatos_criados: number;
   erros: { linha: number; motivo: string }[];
   colunas_ignoradas: string[];
+  ready?: number;
+  sample?: { line: number; title: string }[];
 }
 
-/**
- * IMPORTAR LEADS — a lista que a empresa já tem, para dentro do funil.
- *
- * Extraído do PR #418 (@clinicacentrodosorrisosc-code). Duas diferenças, e as
- * duas são consequência de a leitura ter ido para o SERVIDOR:
- *
- *  1. Não há passo de MAPEAR COLUNAS. O servidor reconhece os cabeçalhos usuais
- *     (`lib/leads/planilha.ts`) e o resumo diz, nominalmente, quais colunas ele
- *     ignorou — então quem precisa mapear renomeia o cabeçalho no Excel, que é
- *     um gesto que ele já sabe fazer. É o mesmo caminho por onde o catálogo da
- *     loja já entra, e ter dois jeitos de importar planilha neste produto seria
- *     duas verdades sobre o mesmo gesto.
- *  2. Não há escolha de ETAPA. Planilha traz gente NOVA, e gente nova entra na
- *     primeira etapa ABERTA do funil — etapa de ganho ou de perda fica de fora,
- *     porque um lead não nasce fechado (a regra e o porquê estão em
- *     `funilDeEntrada`, `lib/leads/nascimento-do-lead.ts`). Perguntar seria uma
- *     pergunta a mais para uma resposta que já é a certa — e quem quiser outra
- *     etapa arrasta os cards, que é o gesto do quadro.
- *
- * PLANILHA GRANDE vai em lotes (`lib/csv/lotes.ts`): a rota aceita até 500
- * linhas por requisição, e a tela divide o arquivo e soma os resumos. Diferente
- * dos contatos, um lote de negócios que falhou NÃO é reenviado sozinho: a rota
- * não deduplica (dois cards iguais são legítimos), e um lote cuja resposta se
- * perdeu pode ter sido gravado — reenviar duplicaria o funil. A tela para, diz
- * a partir de que linha, e quem decide continuar é a pessoa, depois de olhar.
- */
+const FIELDS = [
+  ["externo", "Source record ID"], ["titulo", "Deal title"], ["contato", "Contact name"],
+  ["telefone", "Phone"], ["email", "Email"], ["descricao", "Description"],
+  ["valor", "Amount"], ["etapa", "Stage"], ["dono", "Owner"], ["etiquetas", "Tags"],
+] as const;
+
+function valueMap(text: string): Record<string, string> {
+  return Object.fromEntries(text.split("\n").flatMap((line) => {
+    const separator = line.indexOf("=");
+    if (separator < 1) return [];
+    const key = line.slice(0, separator).trim();
+    const value = line.slice(separator + 1).trim();
+    return key && value ? [[key, value]] : [];
+  }));
+}
+
+function downloadReport(summary: ResumoDaImportacao) {
+  const escape = (text: string) => `"${neutralizarFormula(text).replaceAll('"', '""')}"`;
+  const lines = [
+    "Created,New contacts,Rows",
+    `${summary.criados},${summary.contatos_criados},${summary.total_linhas}`,
+    "",
+    "Source row,Result",
+    ...summary.erros.map((row) => `${row.linha},${escape(row.motivo)}`),
+  ];
+  const url = URL.createObjectURL(new Blob([lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "crm-import-report.csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function ImportarLeads({
   funis,
   onImportado,
@@ -82,11 +93,26 @@ export function ImportarLeads({
   const [parouNoLote, setParouNoLote] = useState<number | null>(null);
   const arquivoRef = useRef<HTMLInputElement>(null);
   const cancelarRef = useRef(false);
+  const [migrating, setMigrating] = useState(false);
+  const [source, setSource] = useState("");
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [stageMap, setStageMap] = useState("");
+  const [ownerMap, setOwnerMap] = useState("");
+  const [preview, setPreview] = useState<ResumoDaImportacao | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+  const headers = migrating && planilha
+    ? parseCsvComLinhas(planilha.lotes[0]?.texto ?? "")[0]?.cells ?? []
+    : [];
 
-  async function enviarLote(texto: string, pipelineId: string): Promise<ResumoDaImportacao> {
+
+  async function enviarLote(texto: string, pipelineId: string, dryRun = false): Promise<ResumoDaImportacao> {
     const form = new FormData();
     form.append("file", new File([texto], "lote.csv", { type: "text/csv" }));
     form.append("pipeline_id", pipelineId);
+    if (migrating) form.append("migration", JSON.stringify({
+      source, fields, stages: valueMap(stageMap), owners: valueMap(ownerMap),
+    }));
+    if (dryRun) form.append("preview", "true");
     // Fetch cru: o carimbo da organização da aba, que o `apiClient` poria, vai aqui.
     const orgId = orgDaAba()?.orgId;
     let res: Response;
@@ -108,7 +134,23 @@ export function ImportarLeads({
     return json.data;
   }
 
+  async function loadPreview() {
+    const batch = planilha?.lotes[0];
+    if (!batch) return;
+    setErro(null);
+    setPreview(null);
+    setPreviewing(true);
+    try {
+      setPreview(await enviarLote(batch.texto, funilId, true));
+    } catch (error) {
+      setErro(error instanceof Error ? error.message : "Could not preview the CSV.");
+    } finally {
+      setPreviewing(false);
+    }
+  }
+
   async function rodar(alvo: PlanilhaEmLotes, aPartirDe: number, base: ResumoDaImportacao | null) {
+    setPreview(null);
     setEnviando(true);
     setErro(null);
     setParouNoLote(null);
@@ -124,7 +166,7 @@ export function ImportarLeads({
     };
     const desfecho = await enviarEmLotes(alvo.lotes, (lote) => enviarLote(lote.texto, pipelineId), {
       // A rota de negócios não deduplica: reenviar sozinho poderia duplicar cards.
-      reenviarComSeguranca: false,
+      reenviarComSeguranca: migrating,
       aPartirDe,
       cancelado: () => cancelarRef.current,
       aoConcluirLote: (i, r) => {
@@ -188,7 +230,9 @@ export function ImportarLeads({
       return;
     }
     setPlanilha(lida);
-    await rodar(lida, 0, null);
+    setFields({});
+    setPreview(null);
+    if (!migrating) await rodar(lida, 0, null);
   }
 
   return (
@@ -210,7 +254,7 @@ export function ImportarLeads({
             <DialogTitle>{t("Importar leads de uma planilha")}</DialogTitle>
           </DialogHeader>
 
-          <div className="space-y-4">
+          <div className="max-h-[70vh] space-y-4 overflow-y-auto px-1">
             <p className="text-sm text-muted-foreground">
               {t(
                 "Um arquivo CSV com uma linha por lead. Os leads entram na primeira etapa aberta do funil escolhido. Planilhas grandes são enviadas em lotes de 500 linhas, automaticamente.",
@@ -225,10 +269,11 @@ export function ImportarLeads({
                   // Trocar o funil depois de uma parada é recomeçar: o "Continuar"
                   // sairia para o funil da importação anterior, não o que a tela mostra.
                   setFunilId(v);
+                  setPreview(null);
                   setParouNoLote(null);
                   setParadaSegura(false);
                 }}
-                disabled={enviando}
+                disabled={enviando || previewing}
               >
                 <SelectTrigger id="funil-de-destino">
                   <SelectValue />
@@ -243,6 +288,19 @@ export function ImportarLeads({
               </Select>
             </div>
 
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={migrating} disabled={enviando || previewing}
+                onChange={(event) => {
+                  setMigrating(event.target.checked);
+                  setPlanilha(null);
+                  setPreview(null);
+                  setResumo(null);
+                  setParouNoLote(null);
+                  if (arquivoRef.current) arquivoRef.current.value = "";
+                }} />
+              Migrate deals from another CRM
+            </label>
+
             <input
               ref={arquivoRef}
               type="file"
@@ -256,7 +314,7 @@ export function ImportarLeads({
             />
             <Button
               className="w-full gap-2"
-              disabled={enviando || !funilId}
+              disabled={enviando || previewing || !funilId}
               onClick={() => arquivoRef.current?.click()}
               data-testid="escolher-planilha"
             >
@@ -274,6 +332,62 @@ export function ImportarLeads({
             >
               {t("Baixar planilha modelo")}
             </a>
+
+            {migrating && planilha && !resumo ? (
+              <fieldset disabled={enviando || previewing} className="space-y-3 rounded-lg border p-3">
+                <label className="grid gap-1 text-sm">
+                  Source CRM
+                  <input className="rounded border bg-background p-2" maxLength={80} value={source}
+                    onChange={(event) => { setSource(event.target.value); setPreview(null); }}
+                    placeholder="Zoho CRM" />
+                </label>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {FIELDS.map(([key, label]) => (
+                    <label key={key} className="grid min-w-0 gap-1 text-sm">
+                      {label}
+                      <select className="w-full rounded border bg-background p-2"
+                        value={fields[key] ?? ""}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setFields((current) => {
+                            const entries = Object.entries(current).filter(([field, column]) =>
+                              field !== key && column !== value);
+                            return Object.fromEntries(value ? [...entries, [key, value]] : entries);
+                          });
+                          setPreview(null);
+                        }}>
+                        <option value="">Detect from header</option>
+                        {[...new Set(headers)].filter(Boolean).map((header) => <option key={header}>{header}</option>)}
+                      </select>
+                    </label>
+                  ))}
+                </div>
+                <label className="grid gap-1 text-sm">
+                  Stage mappings (source stage = destination stage, one per line)
+                  <textarea className="rounded border bg-background p-2" value={stageMap}
+                    onChange={(event) => { setStageMap(event.target.value); setPreview(null); }} />
+                </label>
+                <label className="grid gap-1 text-sm">
+                  Owner mappings (source owner = workspace user ID, one per line)
+                  <textarea className="rounded border bg-background p-2" value={ownerMap}
+                    onChange={(event) => { setOwnerMap(event.target.value); setPreview(null); }} />
+                </label>
+                <Button type="button" variant="outline" disabled={!source.trim() || previewing}
+                  onClick={() => void loadPreview()}>
+                  {previewing ? "Checking…" : "Preview first batch"}
+                </Button>
+                {preview ? (
+                  <div className="space-y-2 text-sm" aria-live="polite">
+                    <p>{preview.ready ?? 0} ready in the first {preview.total_linhas} rows.</p>
+                    {preview.sample?.map((row) => <p key={row.line}>{row.line}. {row.title}</p>)}
+                    {preview.erros.length > 0 ? <ErrosDaImportacao erros={preview.erros} /> : null}
+                    <Button type="button" onClick={() => void rodar(planilha, 0, null)}>
+                      Import and skip existing records
+                    </Button>
+                  </div>
+                ) : null}
+              </fieldset>
+            ) : null}
 
             {planilha && (enviando || resumo) ? (
               <ProgressoDosLotes
@@ -322,6 +436,9 @@ export function ImportarLeads({
                   {resumo.criados} {t("leads criados")} · {resumo.contatos_criados}{" "}
                   {t("contatos novos")} · {resumo.total_linhas} {t("linhas na planilha")}
                 </p>
+                {!enviando && (
+                  <Button variant="link" onClick={() => downloadReport(resumo)}>Download CSV report</Button>
+                )}
                 {resumo.colunas_ignoradas.length > 0 ? (
                   <p className="mt-2 text-xs text-muted-foreground">
                     {t("Colunas que não reconheci:")} {resumo.colunas_ignoradas.join(", ")}

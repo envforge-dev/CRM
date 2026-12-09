@@ -1,3 +1,4 @@
+import { receberDepositoRazorpay } from "@/lib/pagamentos/deposito";
 /**
  * POST /api/v1/webhooks/pagamento/[provedor] — o aviso de "pago" do CLIENTE FINAL
  * (issue #3509, degrau 1).
@@ -121,6 +122,8 @@ export async function POST(req: NextRequest, ctx: Contexto) {
   if (!(await moduloLigado(admin, "link_de_pagamento"))) {
     return fail("not_found", "Not found", 404, { requestId });
   }
+
+  if (provedor === "razorpay") return receberDepositoRazorpay(admin, req, requestId);
 
   if (Number(req.headers.get("content-length") ?? "0") > LIMITE_DO_CORPO) {
     return fail("payload_too_large", "Aviso grande demais.", 413, { requestId });

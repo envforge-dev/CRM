@@ -33,6 +33,7 @@
  * Pura de propósito: quem a chama decide de onde vêm as pistas (metadados do
  * cadastro, URL de volta do Google, cabeçalho), e o teste a mede sem banco.
  */
+import { INDIA } from "@/lib/localizacao/india";
 import { paisesOferecidos } from "@/lib/legal/perfil-do-pais";
 import { normalizarIdioma, parseAcceptLanguage, type Idioma } from "@/lib/i18n/idiomas";
 import { MOEDAS_SERVIDAS, type MoedaServida } from "@/lib/money";
@@ -61,6 +62,7 @@ export interface PerfilDaEmpresaNova {
  * Brasil. Fuso fora daqui (UTC, os do Brasil) não indica país nenhum.
  */
 const PAIS_DO_FUSO: Record<string, string> = {
+  [INDIA.timeZone]: INDIA.country,
   "America/Asuncion": "PY",
   "America/Argentina/Buenos_Aires": "AR",
   "America/Montevideo": "UY",
@@ -80,6 +82,7 @@ const PAIS_DO_FUSO: Record<string, string> = {
 
 /** O fuso de quem só disse o país (pela região do `Accept-Language`). Um por país. */
 const FUSO_DO_PAIS: Record<string, string> = {
+  IN: INDIA.timeZone,
   PY: "America/Asuncion",
   AR: "America/Argentina/Buenos_Aires",
   UY: "America/Montevideo",
@@ -101,6 +104,7 @@ const FUSO_DO_PAIS: Record<string, string> = {
  * país não usa seria inventar.
  */
 const MOEDA_DO_PAIS: Record<string, MoedaServida> = {
+  IN: INDIA.currency,
   MX: "MXN",
   EC: "USD",
   US: "USD",
@@ -124,12 +128,13 @@ function regiaoDoAcceptLanguage(header: string | null | undefined): string | nul
 export function perfilDaEmpresaNova(pistas: PistasDoCadastro): PerfilDaEmpresaNova {
   // A tela vence o cabeçalho: é o idioma que a pessoa LEU ao aceitar os termos.
   const daTela = pistasParaGuardar({ idioma: pistas.idioma }).idioma ?? null;
-  const locale = normalizarIdioma(daTela ?? parseAcceptLanguage(pistas.acceptLanguage));
+  const locale = normalizarIdioma(daTela ?? parseAcceptLanguage(pistas.acceptLanguage) ?? INDIA.locale);
 
   // Em pt-BR a empresa nasce como sempre nasceu: só o idioma, que é o default.
   if (locale === "pt-BR") return { locale };
 
-  const fusoBruto = pistas.fuso?.trim() ?? "";
+  const fusoDeclarado = pistas.fuso?.trim() ?? "";
+  const fusoBruto = fusoDeclarado === "Asia/Calcutta" ? INDIA.timeZone : fusoDeclarado;
   // Só um fuso que as telas de configuração conseguem MOSTRAR: fora da lista, o
   // <select> de Configurações exibiria São Paulo enquanto a coluna guarda outro.
   const fusoDoNavegador =
@@ -139,10 +144,9 @@ export function perfilDaEmpresaNova(pistas: PistasDoCadastro): PerfilDaEmpresaNo
 
   const pais =
     (fusoDoNavegador ? PAIS_DO_FUSO[fusoDoNavegador] : undefined) ??
-    regiaoDoAcceptLanguage(pistas.acceptLanguage) ??
-    null;
+    (locale === INDIA.locale ? INDIA.country : regiaoDoAcceptLanguage(pistas.acceptLanguage));
 
-  const timezone = fusoDoNavegador ?? (pais ? FUSO_DO_PAIS[pais] : undefined);
+  const timezone = pais === INDIA.country ? INDIA.timeZone : fusoDoNavegador ?? (pais ? FUSO_DO_PAIS[pais] : undefined);
   const moeda = pais ? MOEDA_DO_PAIS[pais] : undefined;
   const currency = moeda && (MOEDAS_SERVIDAS as readonly string[]).includes(moeda) ? moeda : undefined;
   const country = pais && paisesOferecidos().some((p) => p.codigo === pais) ? pais : undefined;
