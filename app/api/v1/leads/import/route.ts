@@ -432,8 +432,6 @@ export async function POST(req: NextRequest): Promise<Response> {
     }
   }
 
-  if (migration) await desfazContatosCriados(supabase, orgId, contatosCriados);
-
   await audit({
     organizationId: orgId,
     actorUserId: authz.actor.type === "user" ? authz.actor.id : null,
