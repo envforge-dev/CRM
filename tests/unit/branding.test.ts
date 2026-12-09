@@ -862,6 +862,18 @@ type CategoriaDeHost =
 type EntradaDeHost = { categoria: CategoriaDeHost; motivo: string };
 
 const HOSTS_DECLARADOS: Record<string, EntradaDeHost> = {
+  "rzp.io": {
+    categoria: "FORNECEDOR",
+    motivo: "Página de pagamento do provedor Razorpay retornada pela API e entregue ao cliente.",
+  },
+  "razorpay.com": {
+    categoria: "FORNECEDOR",
+    motivo: "Domínio oficial aceito na validação de URLs de pagamento retornadas pela API Razorpay.",
+  },
+  "api.razorpay.com": {
+    categoria: "FORNECEDOR",
+    motivo: "API Razorpay usada somente pela empresa indiana que configurou o recebimento de depósitos.",
+  },
   // ── amostra de FORMATO: chega à tela como prévia, não é destino de chamada ──
   "loja.exemplo": {
     categoria: "AMOSTRA",

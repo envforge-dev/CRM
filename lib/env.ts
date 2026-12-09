@@ -636,6 +636,12 @@ const schema = z.object({
     .transform((v) => v === "true"),
 
   // App URLs
+  RAZORPAY_ORGANIZATION_ID: z.uuid().or(z.literal("")).optional(),
+  RAZORPAY_ACCOUNT_ID: z.string().optional(),
+  RAZORPAY_KEY_ID: z.string().optional(),
+  RAZORPAY_KEY_SECRET: z.string().optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+
   NEXT_PUBLIC_APP_URL: z
     .string()
     .url()

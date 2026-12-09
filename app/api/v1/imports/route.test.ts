@@ -19,12 +19,16 @@ const h = vi.hoisted(() => ({
   processar: vi.fn(),
   carteira: vi.fn(),
   papel: "manager" as string | undefined,
+  country: "BR",
   /** O que o cliente de serviço devolve para "o dono escolhido é membro ativo?". */
   membro: { data: { user_id: "x" }, error: null } as { data: unknown; error: unknown },
   filtrosDoMembro: [] as Array<[string, ...unknown[]]>,
   ator: { type: "user", id: "11111111-1111-4111-8111-111111111111" } as { type: string; id: string },
 }));
 
+vi.mock("@/lib/legal/perfil-do-pais", () => ({
+  perfilDaOrganizacao: vi.fn(async () => ({ codigo: h.country })),
+}));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
 vi.mock("@/lib/crm-b2b/route-helpers", async (original) => ({
@@ -87,6 +91,7 @@ beforeEach(() => {
   h.carteira.mockReset();
   h.carteira.mockResolvedValue({ definidos: 1, falhas: 0 });
   h.papel = "manager";
+  h.country = "BR";
   h.membro = { data: { user_id: "x" }, error: null };
   h.filtrosDoMembro = [];
   h.ator = { type: "user", id: "11111111-1111-4111-8111-111111111111" };
@@ -165,6 +170,19 @@ function bancoDoLote() {
 }
 
 describe("POST /api/v1/imports sem previa", () => {
+  it("usa a região indiana durante a gravação do lote", async () => {
+    h.country = "IN";
+    bancoDoLote();
+
+    const res = await POST(pedido() as never);
+
+    expect(res.status).toBe(201);
+    expect(h.processar).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ pais: "IN", enrichCompanies: false }),
+    );
+  });
+
   it("cria o lote e passa o veredito ao processador, que grava só as novas", async () => {
     bancoDoLote();
 

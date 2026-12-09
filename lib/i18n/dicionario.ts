@@ -53,6 +53,8 @@ import { TEXTOS_MIDIA_DO_PASSO_DO_FOLLOWUP } from "./midia-do-passo-do-followup"
 type Traducoes = Record<string, Partial<Record<Exclude<Idioma, "pt-BR">, string>>>;
 
 export const DICIONARIO: Traducoes = {
+  "India Standard Time (IST)": { es: "Hora estándar de la India (IST)", en: "India Standard Time (IST)" },
+  "Services or appointments with a booking deposit": { es: "Servicios o citas con anticipo de reserva", en: "Services or appointments with a booking deposit" },
   "Raio-X de UTMs e cliques": { es: "Radiografía de UTMs y clics" },
   "Últimos 20 leads entrantes (WhatsApp e Webhook). Mostra exatamente quais identificadores e UTMs chegaram para evitar descobrir campanhas sem rastreamento dias depois.": { es: "Últimos 20 leads entrantes (WhatsApp y Webhook). Muestra exactamente qué identificadores y UTMs llegaron para evitar descubrir campañas sin seguimiento días después." },
   "Alerta: anúncio rodando sem sufixo de URL": { es: "Alerta: anuncio publicándose sin sufijo de URL" },

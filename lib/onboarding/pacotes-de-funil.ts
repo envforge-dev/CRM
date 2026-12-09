@@ -113,6 +113,22 @@ export const PACOTES: readonly PacoteDeFunil[] = [
     },
   },
   {
+    id: "booking-deposit",
+    comoSeApresenta: "Services or appointments with a booking deposit",
+    proposta: {
+      nome: "Bookings and deposits",
+      etapas: [
+        { nome: "New enquiry", passo: "new" },
+        { nome: "Contacted", passo: "contacted" },
+        { nome: "Scope confirmed", passo: "qualifying" },
+        { nome: "Quote sent", passo: "qualified" },
+        { nome: "Awaiting deposit", passo: "negotiating" },
+        { nome: "Booked", passo: "won" },
+        { nome: "Cancelled", passo: "lost" },
+      ],
+    },
+  },
+  {
     id: "generico",
     // Último de propósito: quem não se reconhece em nenhum dos outros já leu
     // todos antes de chegar aqui.

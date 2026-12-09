@@ -31,6 +31,7 @@
  * termina — e a busca é justamente onde ele digita errado.
  */
 export const FUSOS_OFERECIDOS: { codigo: string; rotulo: string }[] = [
+  { codigo: "Asia/Kolkata", rotulo: "India Standard Time (IST)" },
   { codigo: "America/Asuncion", rotulo: "Assunção (Paraguai)" },
   { codigo: "America/Argentina/Buenos_Aires", rotulo: "Buenos Aires (Argentina)" },
   { codigo: "America/Montevideo", rotulo: "Montevidéu (Uruguai)" },
@@ -79,6 +80,7 @@ export const FUSOS_OFERECIDOS: { codigo: string; rotulo: string }[] = [
  * `tests/unit/fusos-uma-lista-so.test.ts`.
  */
 export const FUSOS_DO_ONBOARDING: { id: string; cidade: string }[] = [
+  { id: "Asia/Kolkata", cidade: "India Standard Time (IST)" },
   { id: "America/Sao_Paulo", cidade: "São Paulo, Rio, Brasília, Sul e Sudeste" },
   { id: "America/Recife", cidade: "Recife, Salvador, Fortaleza e Nordeste" },
   { id: "America/Belem", cidade: "Belém e Pará" },

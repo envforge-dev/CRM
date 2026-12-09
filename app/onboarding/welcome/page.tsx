@@ -5,6 +5,8 @@ import { marcaDaSaida } from "@/lib/branding/saida";
 import { createClient } from "@/lib/supabase/server";
 import { lerRetratoDaInstalacao } from "@/lib/instalacao/retrato";
 import { JaEstaPronto } from "../_components/JaEstaPronto";
+import { perfilDaOrganizacao } from "@/lib/legal/perfil-do-pais";
+import { INDIA } from "@/lib/localizacao/india";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +23,8 @@ export default async function WelcomePage() {
 
   const supabase = await createClient();
   const retrato = await lerRetratoDaInstalacao({ supabase, orgId: activeOrg.orgId });
+
+  const perfil = await perfilDaOrganizacao(supabase, activeOrg.orgId);
 
   return (
     <div className="space-y-6">
@@ -41,7 +45,7 @@ export default async function WelcomePage() {
         pessoa ter de apagá-lo antes de escrever o nome dela — e quem não
         percebia seguia com o placeholder no cabeçalho do sistema para sempre.
       */}
-      <WelcomeForm defaultOrgName={retrato.empresa.aindaSemNomeProprio ? "" : activeOrg.name} orgId={activeOrg.orgId} />
+      <WelcomeForm defaultOrgName={retrato.empresa.aindaSemNomeProprio ? "" : activeOrg.name} orgId={activeOrg.orgId} defaultTimezone={perfil.codigo === INDIA.country ? INDIA.timeZone : undefined} />
     </div>
   );
 }

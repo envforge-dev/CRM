@@ -1222,7 +1222,7 @@
         {
           "nome": "corpoSchema",
           "origem": "local",
-          "hash": "93671da7b5102b7f"
+          "hash": "cbdb0c8d7102fe95"
         }
       ],
       "resposta": []
@@ -1358,6 +1358,16 @@
           "nome": "querySchema",
           "origem": "local",
           "hash": "1bb07823e7c174f1"
+        }
+      ],
+      "resposta": []
+    },
+    "/api/v1/leads/import": {
+      "corpo": [
+        {
+          "nome": "migrationSchema",
+          "origem": "local",
+          "hash": "fe85f1a4dbc65f38"
         }
       ],
       "resposta": []

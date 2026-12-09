@@ -1,4 +1,5 @@
 import { normalizaTelefone, parseCsv } from "@/lib/contacts/csv";
+import { parseReaisToCents } from "@/lib/money";
 import { precoParaCentavos } from "@/lib/schemas/produtos";
 
 /**
@@ -47,11 +48,11 @@ import { precoParaCentavos } from "@/lib/schemas/produtos";
 const COLUNAS: Record<string, readonly string[]> = {
   titulo: [
     "nome", "titulo", "título", "lead", "negocio", "negócio", "oportunidade", "empresa", "assunto",
-    "nombre", "oportunidad", "asunto",
+    "nombre", "oportunidad", "asunto", "title", "deal name", "deal title", "opportunity name",
   ],
   contato: [
     "nome do contato", "contato", "responsavel", "responsável", "pessoa",
-    "nombre del contacto", "contacto", "responsable", "persona",
+    "nombre del contacto", "contacto", "responsable", "persona", "contact name",
   ],
   telefone: ["telefone", "celular", "whatsapp", "fone", "phone", "telefono", "movil"],
   email: ["email", "e-mail", "correo", "correo electronico"],
@@ -62,6 +63,10 @@ const COLUNAS: Record<string, readonly string[]> = {
   valor: ["valor", "preco", "preço", "ticket", "value", "precio", "importe", "monto"],
   origem: ["origem", "fonte", "canal", "source", "origen", "fuente"],
   etiquetas: ["tags", "etiquetas", "marcadores"],
+  etapa: ["stage", "deal stage", "etapa"],
+  dono: ["owner", "deal owner", "owner user id", "owner_user_id"],
+  externo: ["record id", "deal id", "external id", "external_id"],
+
 };
 
 function normalizarCabecalho(texto: string): string {
@@ -93,6 +98,9 @@ export interface LinhaDeLead {
   email: string | null;
   tags: string[];
   source: string;
+  etapa?: string;
+  dono?: string;
+  externo?: string;
 }
 
 export interface ErroDaLinha {
@@ -113,6 +121,7 @@ export const ORIGEM_DA_PLANILHA = "importacao_planilha";
 export function lerPlanilhaDeLeads(
   conteudo: string,
   t?: (text: string) => string,
+  opcoes?: { pais?: string; currency?: string; mapping?: Readonly<Record<string, string>> },
 ): ResultadoDaLeitura | { erro: string } {
   const _t = t || ((x) => x);
   const linhas = parseCsv(conteudo).filter((l) => l.some((c) => c.trim() !== ""));
@@ -122,7 +131,12 @@ export function lerPlanilhaDeLeads(
   const mapa = new Map<number, string>();
   const colunasIgnoradas: string[] = [];
   cabecalho.forEach((titulo, i) => {
-    const campo = campoDaColuna(titulo);
+    const manual = Object.entries(opcoes?.mapping ?? {}).find(([, cabecalho]) => cabecalho === titulo);
+    const campo = manual?.[0] ?? campoDaColuna(titulo);
+    if (!manual && campo && opcoes?.mapping?.[campo] && opcoes.mapping[campo] !== titulo) {
+      if (titulo.trim()) colunasIgnoradas.push(titulo.trim());
+      return;
+    }
     if (campo && ![...mapa.values()].includes(campo)) mapa.set(i, campo);
     else if (titulo.trim() !== "") colunasIgnoradas.push(titulo.trim());
   });
@@ -161,19 +175,21 @@ export function lerPlanilhaDeLeads(
     }
 
     const valorTexto = valor("valor");
-    const value_cents = valorTexto === "" ? null : precoParaCentavos(valorTexto);
-    if (valorTexto !== "" && value_cents === null) {
+    const value_cents = valorTexto === "" ? null : opcoes?.currency === "INR"
+      ? parseReaisToCents(valorTexto.replace(/^(?:INR|₹)\s*/i, ""), "INR")
+      : precoParaCentavos(valorTexto);
+    if (valorTexto !== "" && (value_cents === null || !Number.isSafeInteger(value_cents) || value_cents > 2_147_483_647)) {
       // O valor cru entra na mensagem: quem vai corrigir precisa achar a célula.
       erros.push({
         linha: numeroNaPlanilha,
         motivo:
-          _t("valor não reconhecido (") + `"${valorTexto}"` + ")" + _t(" — escreva assim: 1.200,00"),
+          _t("valor não reconhecido (") + `"${valorTexto}"` + ")" + (opcoes?.currency === "INR" ? " — use 1,200.00" : _t(" — escreva assim: 1.200,00")),
       });
       continue;
     }
 
     const telefoneTexto = valor("telefone");
-    const telefone = telefoneTexto === "" ? null : normalizaTelefone(telefoneTexto);
+    const telefone = telefoneTexto === "" ? null : normalizaTelefone(telefoneTexto, opcoes?.pais);
     if (telefoneTexto !== "" && telefone === null) {
       // Telefone ilegível NÃO derruba a linha: o negócio entra sem contato, e a
       // pessoa corrige um card em vez de reimportar a planilha inteira. Mas o
@@ -204,6 +220,10 @@ export function lerPlanilhaDeLeads(
         .filter(Boolean)
         .slice(0, 20),
       source: valor("origem") || ORIGEM_DA_PLANILHA,
+      ...(valor("etapa") ? { etapa: valor("etapa") } : {}),
+      ...(valor("dono") ? { dono: valor("dono") } : {}),
+      ...(valor("externo") ? { externo: valor("externo") } : {}),
+
     });
   }
 

@@ -41,6 +41,8 @@ describe("manifest do ícone configurável", () => {
     expect(antes.id).toBe(depois.id);
   });
   it("a descrição segue o idioma do aparelho que pede (não há idioma da instalação)", async () => {
+    expect((await manifest()).description).toBe("Customer service and sales over WhatsApp, on mobile too.");
+    mocks.lingua.valor = "pt-BR,pt;q=0.9";
     expect((await manifest()).description).toBe("Atendimento e vendas pelo WhatsApp, também no celular.");
     mocks.lingua.valor = "es-AR,es;q=0.9";
     expect((await manifest()).description).toBe("Atención y ventas por WhatsApp, también en el celular.");

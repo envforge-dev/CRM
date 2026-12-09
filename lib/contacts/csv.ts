@@ -1,3 +1,4 @@
+import { INDIA, normalizarTelefoneIndiano } from "@/lib/localizacao/india";
 import { perfilDoPais, type DocumentoDoTitular } from "@/lib/legal/perfil-do-pais";
 import { normalizePhoneBR } from "@/lib/webhooks/inbound";
 import { normalizarTags } from "@/lib/contacts/tag-normalizada";
@@ -64,10 +65,10 @@ export function parseCsv(raw: string): string[][] {
  * tela de importação promete a quem a usa nesse idioma.
  */
 const HEADER_ALIASES: Record<string, readonly string[]> = {
-  name: ["name", "nome", "cliente", "nombre"],
+  name: ["name", "full_name", "contact_name", "nome", "cliente", "nombre"],
   display_name: ["display_name", "apelido", "nome_de_exibicao", "apodo", "nombre_para_mostrar"],
   email: ["email", "e_mail", "correo", "correo_electronico"],
-  phone_number: ["phone_number", "telefone", "whatsapp", "celular", "fone", "telefono", "movil"],
+  phone_number: ["phone_number", "phone", "mobile", "mobile_phone", "telefone", "whatsapp", "celular", "fone", "telefono", "movil"],
   cpf: ["cpf"],
   birthdate: [
     "birthdate",
@@ -84,7 +85,7 @@ const HEADER_ALIASES: Record<string, readonly string[]> = {
    * vocabulário: os apelidos são os que aparecem no Excel em português e em
    * espanhol, e o NOME do campo continua o da coluna do banco.
    */
-  zip_code: ["zip_code", "cep", "codigo_postal", "codigo_postal_cep", "postal_code", "zip"],
+  zip_code: ["zip_code", "cep", "codigo_postal", "codigo_postal_cep", "postal_code", "pin_code", "pincode", "zip"],
   street: ["street", "rua", "logradouro", "endereco", "calle", "direccion"],
   number: ["number", "numero", "num"],
   complement: ["complement", "complemento", "apto", "apartamento"],
@@ -181,8 +182,8 @@ export interface LinhaNormalizada {
  * Decisão do dono do produto, 2026-08-24: o público é brasileiro, então assumir
  * `+55` é a leitura certa de uma planilha sem DDI — e é o que a ingestão já fazia.
  */
-export function normalizaTelefone(raw: string): string | null {
-  return normalizePhoneBR(raw);
+export function normalizaTelefone(raw: string, pais?: string): string | null {
+  return pais === INDIA.country ? normalizarTelefoneIndiano(raw) : normalizePhoneBR(raw);
 }
 
 /**
@@ -225,6 +226,7 @@ export function mapLinha(
   /** O exemplo de telefone do PAÍS da organização; sem ele, a mensagem de erro
    *  ensinava o DDI brasileiro a quem importa uma planilha de Lisboa. */
   telefoneExemplo?: string,
+  pais?: string,
 ): { contato: LinhaNormalizada; motivo: string | null } {
   const _t = t || ((x) => x);
   const doc = documento ?? perfilDoPais(null).documento;
@@ -251,7 +253,7 @@ export function mapLinha(
 
   const phoneRaw = get("phone_number");
   if (phoneRaw !== "") {
-    const phone = normalizaTelefone(phoneRaw);
+    const phone = normalizaTelefone(phoneRaw, pais);
     if (phone === null) {
       return {
         contato: {},

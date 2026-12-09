@@ -67,6 +67,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { INDIA } from "@/lib/localizacao/india";
 import { HOLIDAYS_BR_ISO } from "@/lib/lgpd/holidays-br";
 import { HOLIDAYS_PT_ISO } from "@/lib/lgpd/holidays-pt";
 
@@ -495,9 +496,36 @@ const PERFIL_PT: PerfilDoPais = {
  * Exportado mutável de propósito: os testes de tabela registram um país
  * sintético para provar o mecanismo sem publicar citação não revisada.
  */
+const PERFIL_IN: PerfilDoPais = {
+  codigo: INDIA.country,
+  nome: "India",
+  documento: {
+    rotulo: "Customer reference",
+    exemplo: "CUSTOMER-123",
+    regra: "1–32 letters, digits, underscores or hyphens",
+    mensagemInvalido: "Enter a customer reference of up to 32 letters, digits, underscores or hyphens.",
+    confereDigito: false,
+    apelidosDoCabecalho: ["customer_reference"],
+    valida: (valor) => /^[A-Za-z0-9_-]{1,32}$/.test(valor.trim()),
+    normaliza: (valor) => valor.trim(),
+  },
+  empresa: {
+    rotuloNomeLegal: "Registered business name",
+    rotuloNumero: "Business registration number",
+  },
+  telefoneExemplo: "+919876543210",
+  idioma: "en-IN",
+  fusoDoSugerido: INDIA.timeZone,
+  lei: null,
+  papel: { controlador: "Data fiduciary", encarregado: "Privacy contact" },
+  calendario: { feriados: [], rotulo: "weekdays" },
+  padroesDePii: [],
+};
+
 export const PERFIS_DO_PAIS: Record<CodigoDePais, PerfilDoPais> = {
   BR: PERFIL_BR,
   PT: PERFIL_PT,
+  IN: PERFIL_IN,
 };
 
 /** O perfil de um código; vazio ou desconhecido degrada para o Brasil. */
@@ -510,7 +538,7 @@ export function perfilDoPais(codigo: CodigoDePais | null | undefined): PerfilDoP
 /** O que o seletor de Configurações › Empresa oferece. */
 export function paisesOferecidos(): PerfilDoPais[] {
   return Object.values(PERFIS_DO_PAIS)
-    .filter((p) => p.lei?.revisada === true)
+    .filter((p) => p.codigo === INDIA.country || p.lei?.revisada === true)
     .sort((a, b) => a.nome.localeCompare(b.nome));
 }
 

@@ -18,6 +18,7 @@ import { updateTenant } from "@/app/actions/settings/updateTenant";
 import { useT } from "@/hooks/i18n/useT";
 import { irAoDesafioDeMfa } from "@/lib/auth/ir-ao-desafio-de-mfa";
 import { IDIOMAS_VISIVEIS } from "@/lib/i18n/registro";
+import { INDIA } from "@/lib/localizacao/india";
 import { MOEDAS_SERVIDAS, simboloDaMoeda, type MoedaServida } from "@/lib/money";
 import { paisesOferecidos, perfilDoPais } from "@/lib/legal/perfil-do-pais";
 import { tenantSchema, type Locale, type TenantInput } from "@/lib/schemas/settings";
@@ -174,7 +175,14 @@ export function TenantForm({ initial, onSave, onSaved }: Props) {
                 // GMT-3. A sugestão entra no campo logo acima — e quem quiser
                 // outro fuso ainda pode recusá-la, que é só trocar ali.
                 const sugerido = perfilDoPais(v).fusoDoSugerido;
-                setForm((f) => ({ ...f, country: v, timezone: sugerido }));
+                setForm((f) => ({
+                  ...f,
+                  country: v,
+                  timezone: sugerido,
+                  ...(v === INDIA.country && f.country !== INDIA.country
+                    ? { currency: INDIA.currency, locale: INDIA.locale }
+                    : {}),
+                }));
               }}
             >
               <SelectTrigger id="country">

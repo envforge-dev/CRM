@@ -24,6 +24,7 @@ import {
   requestIdOf,
   seModuloB2bDesligado,
 } from "@/lib/crm-b2b/route-helpers";
+import { perfilDaOrganizacao } from "@/lib/legal/perfil-do-pais";
 import { lerCorpoComTeto } from "@/lib/api/corpo-com-teto";
 
 export const dynamic = "force-dynamic";
@@ -201,9 +202,11 @@ export async function POST(req: NextRequest): Promise<Response> {
     }
 
     // A23: a classificação vale para a prévia E para a gravação.
+    const perfil = await perfilDaOrganizacao(supabase, authz.organizationId);
     const classificadas = await previaDaImportacao(supabase, {
       organizationId: authz.organizationId,
       sheet: parsed.sheet,
+      pais: perfil.codigo,
       mapping,
     });
     if (form.get("previa") === "true") {
@@ -247,8 +250,9 @@ export async function POST(req: NextRequest): Promise<Response> {
       batchId: batch.id,
       userId: autorId,
       sheet: parsed.sheet,
+      pais: perfil.codigo,
       mapping,
-      enrichCompanies: form.get("enrich") !== "false",
+      enrichCompanies: perfil.codigo !== "IN" && form.get("enrich") !== "false",
       classificacao: new Map(classificadas.map((l) => [l.rowNumber, l])),
     });
 

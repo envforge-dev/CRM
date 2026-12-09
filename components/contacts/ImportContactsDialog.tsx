@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { usePaisDaOrgAtiva } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import {
   Dialog,
@@ -72,6 +73,7 @@ const RESUMO_VAZIO: Resumo = { total_linhas: 0, imported: 0, skipped_duplicates:
  */
 export function ImportContactsDialog({ open, onOpenChange, etiquetaDaLeva, aoImportar }: Props) {
   const t = useT();
+  const pais = usePaisDaOrgAtiva();
   const { enviarLote, aoTerminar } = useImportContacts();
   const inputRef = useRef<HTMLInputElement>(null);
   const cancelarRef = useRef(false);
@@ -205,7 +207,9 @@ export function ImportContactsDialog({ open, onOpenChange, etiquetaDaLeva, aoImp
         <DialogHeader>
           <DialogTitle>{t("Importar contatos de planilha")}</DialogTitle>
           <DialogDescription>
-            {t(
+            {pais === "IN"
+              ? "Use a UTF-8 CSV with name, phone, email, customer reference, and tags. Indian numbers can be entered as 10 digits or with +91."
+              : t(
               "Envie um arquivo .csv com cabeçalho — colunas reconhecidas: nome, telefone, email, cpf, nascimento, tags. Excel: use “Salvar como” → “CSV UTF-8”. Planilhas grandes são enviadas em lotes de 500 linhas, automaticamente.",
             )}
           </DialogDescription>

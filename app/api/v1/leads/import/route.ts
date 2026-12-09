@@ -25,6 +25,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import { type NextRequest } from "next/server";
 
 import { ApiError } from "@/lib/api/types";
@@ -36,6 +37,8 @@ import { contatosDonosDosExtras } from "@/lib/channels/contato-por-telefone";
 import { canonicalPhoneBR, phoneLookupVariants } from "@/lib/channels/phone-variants";
 import { CSV_MAX_BYTES, CSV_MAX_DATA_ROWS, decodificarCsv } from "@/lib/contacts/csv";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { idDaMigracao } from "@/lib/leads/id-da-migracao";
+import { perfilDaOrganizacao } from "@/lib/legal/perfil-do-pais";
 import { lerPlanilhaDeLeads, type ErroDaLinha } from "@/lib/leads/planilha";
 import { createLeadHandler } from "@/app/api/v1/leads/_handler";
 import { logger } from "@/lib/logger";
@@ -43,6 +46,25 @@ import { buscaEmLotes } from "@/lib/supabase/em-lotes";
 import { IDIOMA_PADRAO } from "@/lib/i18n/idiomas";
 
 export const dynamic = "force-dynamic";
+
+const migrationSchema = z.strictObject({
+  source: z.string().trim().min(1).max(80),
+  fields: z.partialRecord(
+    z.enum(["titulo", "contato", "telefone", "email", "descricao", "valor", "origem", "etiquetas", "etapa", "dono", "externo"]),
+    z.string().min(1).max(250),
+  ),
+  stages: z.record(z.string().min(1).max(250), z.string().min(1).max(250)),
+  owners: z.record(z.string().min(1).max(250), z.uuid()),
+});
+
+function readMigration(raw: FormDataEntryValue | null) {
+  if (typeof raw !== "string" || raw.length > 32_000) return null;
+  try {
+    return migrationSchema.parse(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
 
 interface ResumoDaImportacao {
   total_linhas: number;
@@ -148,20 +170,32 @@ export async function POST(req: NextRequest): Promise<Response> {
     return fail("validation_failed", t(decodificado.erro), 422, { requestId });
   }
 
-  const lido = lerPlanilhaDeLeads(decodificado.texto, t);
+  const supabase = authz.supabase;
+  const perfil = await perfilDaOrganizacao(supabase, orgId);
+  const migrationRaw = form.get("migration");
+  const migration = migrationRaw === null ? null : readMigration(migrationRaw);
+  if (migrationRaw !== null && !migration) {
+    return fail("validation_failed", "Enter a source CRM and valid column and owner mappings.", 422, { requestId });
+  }
+  const preview = form.get("preview") === "true";
+  if (preview && !migration) return fail("validation_failed", "Choose a source CRM first.", 422, { requestId });
+  const lido = lerPlanilhaDeLeads(decodificado.texto, t, {
+    pais: perfil.codigo,
+    currency: perfil.codigo === "IN" ? "INR" : undefined,
+    mapping: migration?.fields,
+  });
   if ("erro" in lido) {
     return fail("validation_failed", lido.erro, 422, { requestId });
   }
-  if (lido.leads.length > CSV_MAX_DATA_ROWS) {
+  const totalLinhas = new Set([...lido.leads, ...lido.erros].map((row) => row.linha)).size;
+  if (totalLinhas > CSV_MAX_DATA_ROWS) {
     return fail(
       "validation_failed",
-      `${t("A planilha tem")} ${lido.leads.length} ${t("linhas; o limite é")} ${CSV_MAX_DATA_ROWS} ${t("por importação.")}`,
+      `${t("A planilha tem")} ${totalLinhas} ${t("linhas; o limite é")} ${CSV_MAX_DATA_ROWS} ${t("por importação.")}`,
       422,
       { requestId },
     );
   }
-
-  const supabase = authz.supabase;
 
   if (!stageId) {
     // Primeira etapa ABERTA do funil, por posição, dentro da organização ativa —
@@ -197,11 +231,84 @@ export async function POST(req: NextRequest): Promise<Response> {
     stageId = (primeiraEtapa as { id: string }).id;
   }
 
+  const migrationRows = new Map<number, { id: string; stage: string; owner?: string }>();
+  const issues: ErroDaLinha[] = [];
+  if (migration) {
+    const { data: stages, error: stageError } = await supabase
+      .from("crm_stages")
+      .select("id, name")
+      .eq("pipeline_id", pipelineId)
+      .eq("organization_id", orgId)
+      .eq("is_archived", false)
+      .eq("is_won", false)
+      .eq("is_lost", false);
+    if (stageError) return fail("internal_error", "Could not load stages.", 500, { requestId });
+    const openStages = stages ?? [];
+    const ids = new Set<string>();
+    const stageValues = new Map(Object.entries(migration.stages));
+    const ownerValues = new Map(Object.entries(migration.owners));
+    const owners = [...new Set(lido.leads.flatMap((line) => {
+      const value = line.dono ? (ownerValues.get(line.dono) ?? line.dono) : null;
+      return value && z.uuid().safeParse(value).success ? [value] : [];
+    }))];
+    const validOwners = new Set<string>();
+    if (owners.length) {
+      const { data, error } = await supabase.from("user_organizations").select("user_id, role")
+        .eq("organization_id", orgId).in("user_id", owners);
+      if (error) return fail("internal_error", "Could not load workspace owners.", 500, { requestId });
+      for (const member of data ?? []) if (member.role !== "viewer") validOwners.add(member.user_id);
+    }
+    for (const linha of lido.leads) {
+      const stage = linha.etapa ? (stageValues.get(linha.etapa) ?? linha.etapa) : stageId;
+      const matches = openStages.filter((item) => item.id === stage || item.name.toLowerCase() === stage.toLowerCase());
+      const selected = matches.length === 1 ? matches[0] : undefined;
+      const owner = linha.dono ? (ownerValues.get(linha.dono) ?? linha.dono) : undefined;
+      if (!linha.externo || linha.externo.length > 250) {
+        issues.push({ linha: linha.linha, motivo: "A source record ID is required (max 250 characters)." });
+      } else if (!selected) {
+        issues.push({ linha: linha.linha, motivo: "Map the source stage to one open stage in this pipeline." });
+      } else if (owner && !validOwners.has(owner)) {
+        issues.push({ linha: linha.linha, motivo: "Map the source owner to an eligible member of this workspace." });
+      } else {
+        const id = idDaMigracao(orgId, migration.source, linha.externo);
+        if (ids.has(id)) {
+          issues.push({ linha: linha.linha, motivo: "Skipped a repeated source record ID." });
+          continue;
+        }
+        ids.add(id);
+        migrationRows.set(linha.linha, { id, stage: selected.id, owner });
+      }
+    }
+    const existing = new Set<string>();
+    const idList = [...ids];
+    for (let i = 0; i < idList.length; i += 100) {
+      const { data, error } = await supabase.from("crm_leads").select("id")
+        .eq("organization_id", orgId).in("id", idList.slice(i, i + 100));
+      if (error) return fail("internal_error", "Could not check existing deals.", 500, { requestId });
+      for (const row of data ?? []) existing.add(row.id);
+    }
+    for (const [line, row] of migrationRows) {
+      if (!existing.has(row.id)) continue;
+      migrationRows.delete(line);
+      issues.push({ linha: line, motivo: "Skipped a source record that was already imported." });
+    }
+    if (preview) {
+      return ok({
+        total_linhas: totalLinhas,
+        criados: 0, contatos_criados: 0, erros: [...lido.erros, ...issues],
+        colunas_ignoradas: lido.colunasIgnoradas,
+        ready: migrationRows.size,
+        sample: lido.leads.filter((line) => migrationRows.has(line.linha)).slice(0, 5)
+          .map((line) => ({ line: line.linha, title: line.title })),
+      }, { requestId });
+    }
+  }
+
   const resumo: ResumoDaImportacao = {
-    total_linhas: lido.leads.length + lido.erros.length,
+    total_linhas: totalLinhas,
     criados: 0,
     contatos_criados: 0,
-    erros: [...lido.erros],
+    erros: [...lido.erros, ...issues],
     colunas_ignoradas: lido.colunasIgnoradas,
   };
 
@@ -217,6 +324,8 @@ export async function POST(req: NextRequest): Promise<Response> {
   const contatosCriados: string[] = [];
 
   for (const linha of lido.leads) {
+    const origem = migrationRows.get(linha.linha);
+    if (migration && !origem) continue;
     try {
       let contactId: string | null = null;
       if (linha.telefone) {
@@ -277,7 +386,7 @@ export async function POST(req: NextRequest): Promise<Response> {
         { organization_id: orgId, actor, requestId },
         {
           pipeline_id: pipelineId,
-          stage_id: stageId,
+          stage_id: origem?.stage ?? stageId,
           title: linha.title,
           description: linha.description,
           contact_id: contactId,
@@ -285,10 +394,23 @@ export async function POST(req: NextRequest): Promise<Response> {
           tags: linha.tags,
           source: linha.source,
           via_planilha: true,
+          ...(origem?.owner ? { owner_user_id: origem.owner } : {}),
+          ...(origem ? { external_id: origem.id, source_metadata: { migration_source: migration?.source, migration_record_id: linha.externo } } : {}),
         },
+        origem ? { idDaImportacao: origem.id } : undefined,
       );
       resumo.criados += 1;
     } catch (err) {
+      if (origem) {
+        const { data: existing } = await supabase.from("crm_leads").select("id")
+          .eq("organization_id", orgId).eq("id", origem.id).maybeSingle();
+        resumo.erros.push({
+          linha: linha.linha,
+          motivo: existing ? "Skipped a source record that was already imported."
+            : err instanceof ApiError && err.status < 500 ? err.message : "Could not save this deal. You can retry the source record.",
+        });
+        continue;
+      }
       // A ETAPA ERRADA DERRUBA A IMPORTAÇÃO INTEIRA, e de propósito: se a etapa
       // não é desta organização, ela não será na linha 2 nem na 300. Seguir
       // gastaria 300 tentativas para dar o mesmo erro 300 vezes.
