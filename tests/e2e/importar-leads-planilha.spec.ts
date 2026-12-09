@@ -170,3 +170,52 @@ test("CNPJ informado inválido falha pela API antes de criar empresa, pessoa ou 
     expect(restaurado.error).toBeNull();
   }
 });
+
+test("previews, maps and safely repeats an existing deal import", async ({ page }) => {
+  await login(page, creds.users.agent!.email);
+  await page.goto("/app/kanban?lista=1");
+  await page.getByTestId("abrir-importar-leads").click();
+  const dialog = page.getByRole("dialog");
+  const title = `Imported deal ${SUFIXO}`;
+  const file = {
+    name: "deals.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(`CRM ID,Opportunity,Previous stage\n23,${title},Quote shared\n`),
+  };
+  const upload = async () => {
+    await dialog.getByTestId("arquivo-de-leads").setInputFiles(file);
+    await dialog.getByLabel("Source record ID", { exact: true }).selectOption("CRM ID");
+    await dialog.getByLabel("Deal title", { exact: true }).selectOption("Opportunity");
+    await dialog.getByLabel("Stage", { exact: true }).selectOption("Previous stage");
+  };
+  const read = async () => admin.from("crm_leads").select("stage_id, source_metadata")
+    .eq("organization_id", creds.org_id).eq("title", title);
+
+  try {
+    const migration = dialog.getByRole("checkbox", { name: "Migrate deals from another CRM" });
+    await migration.check();
+    await dialog.getByLabel("Source CRM").fill(`CRM E2E ${SUFIXO}`);
+    await upload();
+    await dialog.getByLabel(/Stage mappings/).fill(`Quote shared=${creds.kanban!.stage_id}`);
+    await dialog.getByRole("button", { name: "Preview first batch" }).click();
+    await expect(dialog.getByText("1 ready in the first 1 rows.")).toBeVisible();
+    expect((await read()).data).toEqual([]);
+    await captura(page, "crm-migration-preview");
+    await dialog.getByRole("button", { name: "Import and skip existing records" }).click();
+    await expect(dialog.getByTestId("resumo-da-importacao")).toBeVisible({ timeout: 20_000 });
+    await expect(dialog.getByRole("button", { name: "Download CSV report" })).toBeVisible();
+    expect((await read()).data).toEqual([{
+      stage_id: creds.kanban!.stage_id,
+      source_metadata: { migration_source: `CRM E2E ${SUFIXO}`, migration_record_id: "23" },
+    }]);
+
+    await upload();
+    await dialog.getByRole("button", { name: "Preview first batch" }).click();
+    await expect(dialog.getByText("0 ready in the first 1 rows.")).toBeVisible();
+    await dialog.getByRole("button", { name: "Import and skip existing records" }).click();
+    await expect(dialog.getByText("Skipped a source record that was already imported.")).toBeVisible();
+    expect((await read()).data).toHaveLength(1);
+  } finally {
+    await admin.from("crm_leads").delete().eq("organization_id", creds.org_id).eq("title", title);
+  }
+});

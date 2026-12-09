@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { randomId } from "@/lib/random-id";
 import { apiClient } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -27,7 +28,7 @@ export function DepositoRazorpay({ id }: { id: string }) {
       setError("Enter an amount from ₹0.01 to ₹10,00,000.");
       return;
     }
-    if (!request.current || request.current.paise !== paise) request.current = { key: crypto.randomUUID(), paise };
+    if (!request.current || request.current.paise !== paise) request.current = { key: randomId(), paise };
     setBusy(true);
     setError(null);
     try {

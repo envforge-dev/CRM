@@ -83,6 +83,16 @@ fi
 if [ -z "$release" ]; then
   release="$(cd "$ROOT" && bash -c 'source "$1/_common.sh" >/dev/null 2>&1; ultima_release_estavel' _ "$KIT" || true)"
 fi
+# O CRM importa um snapshot, então o GitHub não registra a relação de fork.
+# Use versões conhecidas do projeto de origem quando o clone ainda não tem release.
+if [ -z "$release" ]; then
+  case "$(git -C "$ROOT" remote get-url origin 2>/dev/null || true)" in
+    https://github.com/envforge-dev/CRM|https://github.com/envforge-dev/CRM.git|git@github.com:envforge-dev/CRM.git)
+      release="v1.141.0"
+      origem_das_tags="https://github.com/melgarafael/DeskcommCRM.git"
+      ;;
+  esac
+fi
 case "$release" in
   v[0-9]*) ;;
   *) echo "FATAL: não consegui saber qual é a última release publicada (sem rede? API fora?)." >&2
@@ -101,6 +111,17 @@ update_sh_da() {  # update_sh_da <tag> — caminho de uma cópia do update.sh da
     local profundidade=""
     [ "$(git -C "$ROOT" rev-parse --is-shallow-repository)" = true ] && profundidade="--depth=1"
     git -C "$ROOT" fetch -q --no-tags $profundidade "$origem_das_tags" "+refs/tags/$1:refs/tags/$1"
+  fi
+  if [ "$origem_das_tags" = "https://github.com/melgarafael/DeskcommCRM.git" ]; then
+    local tag_esperada=""
+    case "$1" in
+      v1.141.0) tag_esperada="f0d9e285ccc516cd132dfd6bc90b125b235282f5" ;;
+      v1.63.0) tag_esperada="093e0656a8c6895659878445018395214ab44561" ;;
+    esac
+    if [ -n "$tag_esperada" ] && [ "$(git -C "$ROOT" rev-parse "refs/tags/$1")" != "$tag_esperada" ]; then
+      echo "A tag de referência $1 mudou no repositório de origem." >&2
+      return 1
+    fi
   fi
   git -C "$ROOT" show "$1:hostgator-setup-kit/update.sh" > "$TMP/$1"
   printf '%s' "$TMP/$1"
