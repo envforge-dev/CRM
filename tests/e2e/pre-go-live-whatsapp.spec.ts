@@ -17,7 +17,7 @@ test("admin configura testes, remove número, confirma abertura e volta a restri
   const password = `E2e-${randomUUID()}!`;
   const orgName = `pre-go-live-${suffix}`;
   execFileSync("pnpm", ["exec", "tsx", "scripts/bootstrap-owner.ts"], {
-    env: { ...process.env, OWNER_EMAIL: email, OWNER_PASSWORD: password, OWNER_ORG_NAME: orgName },
+    env: { ...process.env, OWNER_EMAIL: email, OWNER_PASSWORD: password, OWNER_ORG_NAME: orgName, APP_LOCALE: "pt-BR" },
     stdio: "pipe",
   });
   const { data: org, error: orgError } = await admin.from("organizations").select("id").eq("slug", orgName).single();

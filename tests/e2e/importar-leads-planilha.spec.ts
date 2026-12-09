@@ -194,8 +194,8 @@ test("previews, maps and safely repeats an existing deal import", async ({ page 
   try {
     const migration = dialog.getByRole("checkbox", { name: "Migrate deals from another CRM" });
     await migration.check();
-    await dialog.getByLabel("Source CRM").fill(`CRM E2E ${SUFIXO}`);
     await upload();
+    await dialog.getByLabel("Source CRM").fill(`CRM E2E ${SUFIXO}`);
     await dialog.getByLabel(/Stage mappings/).fill(`Quote shared=${creds.kanban!.stage_id}`);
     await dialog.getByRole("button", { name: "Preview first batch" }).click();
     await expect(dialog.getByText("1 ready in the first 1 rows.")).toBeVisible();

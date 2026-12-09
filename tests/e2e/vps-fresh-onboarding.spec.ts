@@ -56,6 +56,8 @@ async function orgRow(): Promise<{
   id: string;
   display_name: string;
   timezone: string | null;
+  country: string | null;
+  currency: string;
   onboarded_at: string | null;
   onboarding_state: Record<string, unknown> | null;
 }> {
@@ -81,7 +83,7 @@ async function orgRow(): Promise<{
 
   const { data, error } = await svc
     .from("organizations")
-    .select("id, display_name, timezone, onboarded_at, onboarding_state")
+    .select("id, display_name, timezone, country, currency, onboarded_at, onboarding_state")
     .eq("id", (vinculo as { organization_id: string }).organization_id)
     .single();
   if (error) throw error;
@@ -109,7 +111,7 @@ test.describe("J1 — onboarding do dono numa instalação fresca", () => {
     const org = await orgRow();
     await svc
       .from("organizations")
-      .update({ onboarding_state: {}, onboarded_at: null })
+      .update({ onboarding_state: {}, onboarded_at: null, locale: "pt-BR" })
       .eq("id", org.id);
     await svc.from("ai_agents").delete().eq("organization_id", org.id);
     await svc.from("channel_sessions").delete().eq("organization_id", org.id);
@@ -117,6 +119,10 @@ test.describe("J1 — onboarding do dono numa instalação fresca", () => {
     const { data: users } = await svc.auth.admin.listUsers();
     const owner = users?.users.find((u) => u.email === OWNER_EMAIL);
     if (owner) {
+      const { error: localeError } = await svc.auth.admin.updateUserById(owner.id, {
+        user_metadata: { locale: "pt-BR" },
+      });
+      if (localeError) throw localeError;
       const { data: factors } = await svc.auth.admin.mfa.listFactors({ userId: owner.id });
       for (const f of factors?.factors ?? []) {
         await svc.auth.admin.mfa.deleteFactor({ id: f.id, userId: owner.id });
@@ -154,6 +160,9 @@ test.describe("J1 — onboarding do dono numa instalação fresca", () => {
   test("J1.1 login do bootstrap cai no wizard (org sem onboarded_at)", async ({ page }) => {
     const before = await orgRow();
     expect(before.onboarded_at).toBeNull();
+    expect(before.country).toBe("IN");
+    expect(before.currency).toBe("INR");
+    expect(before.timezone).toBe("Asia/Kolkata");
     await login(page);
     await page.waitForURL(/\/onboarding/, { timeout: 20_000 });
     await expect(page).toHaveURL(/\/onboarding\/welcome/);
@@ -177,6 +186,7 @@ test.describe("J1 — onboarding do dono numa instalação fresca", () => {
 
     // J1.4 — preenche e avança
     await page.locator("#display_name").fill("Loja QA VPS");
+    await expect(page.locator('input[name="timezone"]')).toHaveValue("Asia/Kolkata");
     await page.locator("#timezone").click();
     // A tradução substitui o Text original, mas o portal do Select ainda precisa desmontar.
     await page.locator("#timezone").evaluate((gatilho) => {
@@ -190,8 +200,8 @@ test.describe("J1 — onboarding do dono numa instalação fresca", () => {
     await page.getByRole("option", { name: "Los Angeles", exact: true }).click();
     await expect(page.locator('input[name="timezone"]')).toHaveValue("America/Los_Angeles");
     await page.locator("#timezone").click();
-    await page.getByRole("option", { name: "São Paulo, Rio, Brasília, Sul e Sudeste", exact: true }).click();
-    await expect(page.locator('input[name="timezone"]')).toHaveValue("America/Sao_Paulo");
+    await page.getByRole("option", { name: "India Standard Time (IST)", exact: true }).click();
+    await expect(page.locator('input[name="timezone"]')).toHaveValue("Asia/Kolkata");
     await page.locator('input[type="checkbox"]').check();
     await expect(continuar).toBeEnabled();
     await continuar.click();
@@ -200,7 +210,7 @@ test.describe("J1 — onboarding do dono numa instalação fresca", () => {
 
     const org = await orgRow();
     expect(org.display_name).toBe("Loja QA VPS");
-    expect(org.timezone).toBe("America/Sao_Paulo");
+    expect(org.timezone).toBe("Asia/Kolkata");
     expect((org.onboarding_state as { welcome?: unknown })?.welcome).toBeTruthy();
   });
 
